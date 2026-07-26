@@ -31,6 +31,10 @@ namespace DurableTask.SqlServer.Tracking
     public class SqlServerInstanceStore : IOrchestrationServiceInstanceStore
     {
         private readonly SqlServerInstanceStoreSettings settings;
+        private readonly string schemaName;
+        private readonly string hubName;
+        private readonly string orchestrationStateTableName;
+        private readonly string workItemTableName;
 
         /// <summary>
         /// Creates a new SqlServerInstanceStore using the supplied settings
@@ -41,6 +45,13 @@ namespace DurableTask.SqlServer.Tracking
             ValidateSettings(settings);
 
             this.settings = settings;
+
+            // Snapshot the validated identifiers so that later mutations of the settings object
+            // cannot introduce identifiers that were never validated into the generated SQL.
+            this.schemaName = settings.SchemaName;
+            this.hubName = settings.HubName;
+            this.orchestrationStateTableName = settings.OrchestrationStateTableName;
+            this.workItemTableName = settings.WorkItemTableName;
         }
 
         /// <inheritdoc />
@@ -56,13 +67,13 @@ namespace DurableTask.SqlServer.Tracking
                 {
                     if (entity is OrchestrationStateInstanceEntity state)
                     {
-                        command.AddStatement($"DELETE FROM {settings.OrchestrationStateTableName} WHERE InstanceId = @instanceId AND ExecutionId = @executionId",
+                        command.AddStatement($"DELETE FROM {this.orchestrationStateTableName} WHERE InstanceId = @instanceId AND ExecutionId = @executionId",
                             new { instanceId = state.State.OrchestrationInstance.InstanceId, executionId = state.State.OrchestrationInstance.ExecutionId });
 
                     }
                     else if (entity is OrchestrationWorkItemInstanceEntity workItem)
                     {
-                        command.AddStatement($"DELETE FROM {settings.WorkItemTableName} WHERE InstanceId = @instanceId AND ExecutionId = @executionId AND SequenceNumber = @sequenceNumber",
+                        command.AddStatement($"DELETE FROM {this.workItemTableName} WHERE InstanceId = @instanceId AND ExecutionId = @executionId AND SequenceNumber = @sequenceNumber",
                             new { instanceId = workItem.InstanceId, executionId = workItem.ExecutionId, sequenceNumber = workItem.SequenceNumber });
                     }
                     else
@@ -89,8 +100,8 @@ namespace DurableTask.SqlServer.Tracking
             using (var connection = await settings.GetDatabaseConnection())
             using (var command = connection.CreateCommand())
             {
-                command.AddStatement($"DROP TABLE IF EXISTS {settings.WorkItemTableName}");
-                command.AddStatement($"DROP TABLE IF EXISTS {settings.OrchestrationStateTableName}");
+                command.AddStatement($"DROP TABLE IF EXISTS {this.workItemTableName}");
+                command.AddStatement($"DROP TABLE IF EXISTS {this.orchestrationStateTableName}");
 
                 await connection.OpenAsync();
                 await command.ExecuteNonQueryAsync();
@@ -103,7 +114,7 @@ namespace DurableTask.SqlServer.Tracking
             using (var connection = await settings.GetDatabaseConnection())
             using (var command = connection.CreateCommand())
             {
-                command.CommandText = $"SELECT StateData FROM {settings.OrchestrationStateTableName} WHERE InstanceId = @instanceId AND ExecutionId = @executionId";
+                command.CommandText = $"SELECT StateData FROM {this.orchestrationStateTableName} WHERE InstanceId = @instanceId AND ExecutionId = @executionId";
 
                 command.AddParameter("instanceId", instanceId)
                     .AddParameter("executionId", executionId);
@@ -134,7 +145,7 @@ namespace DurableTask.SqlServer.Tracking
             using (var connection = await settings.GetDatabaseConnection())
             using (var command = connection.CreateCommand())
             {
-                command.CommandText = $"SELECT InstanceId, ExecutionId, EventTimestamp, SequenceNumber, HistoryEvent FROM {settings.WorkItemTableName} WHERE InstanceId = @instanceId AND ExecutionId = @executionId ORDER BY SequenceNumber";
+                command.CommandText = $"SELECT InstanceId, ExecutionId, EventTimestamp, SequenceNumber, HistoryEvent FROM {this.workItemTableName} WHERE InstanceId = @instanceId AND ExecutionId = @executionId ORDER BY SequenceNumber";
                 command.AddParameter("instanceId", instanceId)
                     .AddParameter("executionId", executionId);
 
@@ -165,7 +176,7 @@ namespace DurableTask.SqlServer.Tracking
             using (var connection = await settings.GetDatabaseConnection())
             using (var command = connection.CreateCommand())
             {
-                command.CommandText = $"SELECT StateData FROM {settings.OrchestrationStateTableName} WHERE InstanceId = @instanceId ";
+                command.CommandText = $"SELECT StateData FROM {this.orchestrationStateTableName} WHERE InstanceId = @instanceId ";
                 command.AddParameter("instanceId", instanceId);
 
                 if (allInstances == false)
@@ -199,7 +210,7 @@ namespace DurableTask.SqlServer.Tracking
             using (var connection = await settings.GetDatabaseConnection())
             using (var command = connection.CreateCommand())
             {
-                command.CommandText = $"SELECT TOP 1 StateData FROM {settings.OrchestrationStateTableName} WHERE InstanceId = @instanceId AND ExecutionId = @executionId";
+                command.CommandText = $"SELECT TOP 1 StateData FROM {this.orchestrationStateTableName} WHERE InstanceId = @instanceId AND ExecutionId = @executionId";
                 command.AddParameter("instanceId", instanceId)
                     .AddParameter("executionId", executionId);
 
@@ -220,12 +231,12 @@ namespace DurableTask.SqlServer.Tracking
 
                 command.AddStatement($@"IF(SCHEMA_ID(@schema) IS NULL)
                     BEGIN
-                        EXEC sp_executesql N'CREATE SCHEMA [{settings.SchemaName}]'
-                    END", new { schema = settings.SchemaName });
+                        EXEC sp_executesql N'CREATE SCHEMA [{this.schemaName}]'
+                    END", new { schema = this.schemaName });
 
                 command.AddStatement($@"IF(OBJECT_ID(@table) IS NULL)
                     BEGIN
-                        CREATE TABLE {settings.OrchestrationStateTableName} (
+                        CREATE TABLE {this.orchestrationStateTableName} (
 	                        [InstanceId] NVARCHAR(50) NOT NULL,
 	                        [ExecutionId] NVARCHAR(50) NOT NULL,
 	                        [Name] NVARCHAR(MAX) NOT NULL,
@@ -235,19 +246,19 @@ namespace DurableTask.SqlServer.Tracking
 	                        [CompletedTime] DATETIME2 NOT NULL,
 	                        [LastUpdatedTime] DATETIME2 NOT NULL,
 	                        [StateData] NVARCHAR(MAX) NOT NULL,
-                            CONSTRAINT [PK_{settings.SchemaName}_{settings.HubName}{SqlServerInstanceStoreSettings.OrchestrationTable}_InstanceId_ExecutionId] PRIMARY KEY CLUSTERED ([InstanceId], [ExecutionId]))
-                    END", new { table = settings.OrchestrationStateTableName });
+                            CONSTRAINT [PK_{this.schemaName}_{this.hubName}{SqlServerInstanceStoreSettings.OrchestrationTable}_InstanceId_ExecutionId] PRIMARY KEY CLUSTERED ([InstanceId], [ExecutionId]))
+                    END", new { table = this.orchestrationStateTableName });
 
                 command.AddStatement($@"IF(OBJECT_ID(@table) IS NULL)
                     BEGIN
-                        CREATE TABLE {settings.WorkItemTableName} (
+                        CREATE TABLE {this.workItemTableName} (
 	                        [InstanceId] NVARCHAR(50) NOT NULL,
 	                        [ExecutionId] NVARCHAR(50) NOT NULL,
 	                        [SequenceNumber] BIGINT NOT NULL,
 	                        [EventTimestamp] DATETIME2 NOT NULL,
 	                        [HistoryEvent] NVARCHAR(MAX) NOT NULL,
-                            CONSTRAINT [PK_{settings.SchemaName}_{settings.HubName}{SqlServerInstanceStoreSettings.WorkitemTable}_InstanceId_ExecutionId_SequenceNumber] PRIMARY KEY CLUSTERED ([InstanceId], [ExecutionId], [SequenceNumber]))
-                    END", new { table = settings.WorkItemTableName });
+                            CONSTRAINT [PK_{this.schemaName}_{this.hubName}{SqlServerInstanceStoreSettings.WorkitemTable}_InstanceId_ExecutionId_SequenceNumber] PRIMARY KEY CLUSTERED ([InstanceId], [ExecutionId], [SequenceNumber]))
+                    END", new { table = this.workItemTableName });
 
                 await connection.OpenAsync();
                 await command.ExecuteNonQueryAsync();
@@ -257,7 +268,7 @@ namespace DurableTask.SqlServer.Tracking
         /// <inheritdoc />
         public async Task<int> PurgeOrchestrationHistoryEventsAsync(DateTime thresholdDateTimeUtc, OrchestrationStateTimeRangeFilterType timeRangeFilterType)
         {
-            var deleteStatement = $@"DELETE h FROM {settings.WorkItemTableName} h JOIN {settings.OrchestrationStateTableName} e ON e.InstanceId = h.InstanceId AND e.ExecutionId = h.ExecutionId ";
+            var deleteStatement = $@"DELETE h FROM {this.workItemTableName} h JOIN {this.orchestrationStateTableName} e ON e.InstanceId = h.InstanceId AND e.ExecutionId = h.ExecutionId ";
 
             switch (timeRangeFilterType)
             {
@@ -296,7 +307,7 @@ namespace DurableTask.SqlServer.Tracking
                     if (entity is OrchestrationStateInstanceEntity orchestration)
                     {
                         OrchestrationState state = orchestration.State;
-                        command.AddStatement(string.Format(MergeOrchestrationStateInstanceEntityQuery, settings.OrchestrationStateTableName),
+                        command.AddStatement(string.Format(MergeOrchestrationStateInstanceEntityQuery, this.orchestrationStateTableName),
                             new
                             {
                                 instanceId = state.OrchestrationInstance.InstanceId,
@@ -313,7 +324,7 @@ namespace DurableTask.SqlServer.Tracking
                     }
                     else if (entity is OrchestrationWorkItemInstanceEntity workItem)
                     {
-                        command.AddStatement(string.Format(MergeOrchestrationWorkItemInstanceEntityQuery, settings.WorkItemTableName),
+                        command.AddStatement(string.Format(MergeOrchestrationWorkItemInstanceEntityQuery, this.workItemTableName),
                             new
                             {
                                 instanceId = workItem.InstanceId,

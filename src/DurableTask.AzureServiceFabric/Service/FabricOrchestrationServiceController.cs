@@ -15,6 +15,7 @@ namespace DurableTask.AzureServiceFabric.Service
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
     using System.Threading.Tasks;
     using System.Web.Http;
     using System.Web.Http.Results;
@@ -50,6 +51,11 @@ namespace DurableTask.AzureServiceFabric.Service
         [Route("orchestrations/{orchestrationId}")]
         public async Task<IHttpActionResult> CreateTaskOrchestration([FromUri] string orchestrationId, [FromBody] CreateTaskOrchestrationParameters parameters)
         {
+            if (parameters?.TaskMessage?.OrchestrationInstance?.InstanceId == null)
+            {
+                return BadRequest("A task message with an orchestration instance id is required.");
+            }
+
             parameters.TaskMessage.OrchestrationInstance.InstanceId.EnsureValidInstanceId();
             if (!orchestrationId.Equals(parameters.TaskMessage.OrchestrationInstance.InstanceId))
             {
@@ -89,6 +95,11 @@ namespace DurableTask.AzureServiceFabric.Service
         [Route("messages/{messageId}")]
         public async Task<IHttpActionResult> SendTaskOrchestrationMessage([FromUri]long messageId, [FromBody] TaskMessage message)
         {
+            if (message?.OrchestrationInstance?.InstanceId == null)
+            {
+                return BadRequest("A message with an orchestration instance id is required.");
+            }
+
             if (messageId != message.SequenceNumber)
             {
                 return Conflict();
@@ -108,6 +119,11 @@ namespace DurableTask.AzureServiceFabric.Service
         [Route("messages")]
         public async Task<IHttpActionResult> SendTaskOrchestrationMessageBatch([FromBody] TaskMessage[] messages)
         {
+            if (messages == null || messages.Any(message => message?.OrchestrationInstance?.InstanceId == null))
+            {
+                return BadRequest("Every message in the batch must have an orchestration instance id.");
+            }
+
             await this.orchestrationServiceClient.SendTaskOrchestrationMessageBatchAsync(messages);
             return new OkResult(this);
         }
@@ -181,6 +197,11 @@ namespace DurableTask.AzureServiceFabric.Service
         [Route("history")]
         public async Task<IHttpActionResult> PurgeOrchestrationHistory([FromBody]PurgeOrchestrationHistoryParameters purgeParameters)
         {
+            if (purgeParameters == null)
+            {
+                return BadRequest("Purge parameters are required.");
+            }
+
             await this.orchestrationServiceClient.PurgeOrchestrationHistoryAsync(purgeParameters.ThresholdDateTimeUtc, purgeParameters.TimeRangeFilterType);
             return new OkResult(this);
         }

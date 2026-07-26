@@ -25,6 +25,8 @@ namespace DurableTask.AzureServiceFabric.Service
 
     class Startup : IOwinAppBuilder
     {
+        const int MaxJsonDepth = 128;
+
         FabricOrchestrationProvider fabricOrchestrationProvider;
         string listeningAddress;
 
@@ -57,10 +59,12 @@ namespace DurableTask.AzureServiceFabric.Service
             config.MapHttpAttributeRoutes();
             config.DependencyResolver = new DefaultDependencyResolver(GenerateServiceProvider());
             config.MessageHandlers.Add(new ActivityLoggingMessageHandler());
-            config.IncludeErrorDetailPolicy = IncludeErrorDetailPolicy.Always;
+            config.IncludeErrorDetailPolicy = IncludeErrorDetailPolicy.LocalOnly;
             config.Formatters.Remove(config.Formatters.XmlFormatter);
             config.Formatters.Remove(config.Formatters.FormUrlEncodedFormatter);
             config.Formatters.JsonFormatter.SerializerSettings.TypeNameHandling = Newtonsoft.Json.TypeNameHandling.All;
+            config.Formatters.JsonFormatter.SerializerSettings.MaxDepth = MaxJsonDepth;
+            config.Formatters.JsonFormatter.SerializerSettings.SerializationBinder = new ProxyServiceSerializationBinder();
             appBuilder.UseWebApi(config);
         }
     }

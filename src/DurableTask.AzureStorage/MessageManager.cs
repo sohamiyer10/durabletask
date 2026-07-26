@@ -54,11 +54,7 @@ namespace DurableTask.AzureStorage
             this.taskMessageSerializerSettings = new JsonSerializerSettings
             {
                 TypeNameHandling = TypeNameHandling.Objects,
-#if NETSTANDARD2_0
                 SerializationBinder = new TypeNameSerializationBinder(settings.CustomMessageTypeBinder),
-#else
-                Binder = new TypeNameSerializationBinder(settings.CustomMessageTypeBinder),
-#endif
             };
             this.serializer = JsonSerializer.Create(taskMessageSerializerSettings);
 
@@ -315,11 +311,10 @@ namespace DurableTask.AzureStorage
         }
     }
 
-#if NETSTANDARD2_0
     class TypeNameSerializationBinder : ISerializationBinder
     {
         readonly ICustomTypeBinder customBinder;
-        public TypeNameSerializationBinder(ICustomTypeBinder customBinder) 
+        public TypeNameSerializationBinder(ICustomTypeBinder customBinder)
         {
             this.customBinder = customBinder;
         }
@@ -334,26 +329,7 @@ namespace DurableTask.AzureStorage
             return TypeNameSerializationHelper.BindToType(customBinder, assemblyName, typeName);
         }
     }
-#else
-    class TypeNameSerializationBinder : SerializationBinder
-    {
-        readonly ICustomTypeBinder customBinder;
-        public TypeNameSerializationBinder(ICustomTypeBinder customBinder)
-        {
-            this.customBinder = customBinder;
-        }
 
-        public override void BindToName(Type serializedType, out string assemblyName, out string typeName)
-        {
-            TypeNameSerializationHelper.BindToName(customBinder, serializedType, out assemblyName, out typeName);
-        }
-
-        public override Type BindToType(string assemblyName, string typeName)
-        {
-            return TypeNameSerializationHelper.BindToType(customBinder, assemblyName, typeName);
-        }
-    }
-#endif
     static class TypeNameSerializationHelper
     {
         static readonly Assembly DurableTaskCore = typeof(DurableTask.Core.TaskMessage).Assembly;
