@@ -67,6 +67,25 @@ namespace DurableTask.AzureStorage.Messaging
         internal Queue InnerQueue => this.storageQueue;
 
         /// <summary>
+        /// Logs a queue-level failure which cannot be attributed to a specific message.
+        /// </summary>
+        /// <param name="exception">The exception to log.</param>
+        /// <param name="messageId">The ID of the message being handled, if known.</param>
+        protected void LogQueueFailure(Exception exception, string messageId = "")
+        {
+            this.settings.Logger.MessageFailure(
+                this.storageAccountName,
+                this.settings.TaskHubName,
+                messageId,
+                string.Empty /* InstanceId */,
+                string.Empty /* ExecutionId */,
+                this.storageQueue.Name,
+                string.Empty /* EventType */,
+                0 /* TaskEventId */,
+                exception.ToString());
+        }
+
+        /// <summary>
         /// Adds message to a queue
         /// </summary>
         /// <param name="message">Instance of <see cref="TaskMessage"/></param>
@@ -445,16 +464,7 @@ namespace DurableTask.AzureStorage.Messaging
             }
             catch (Exception e)
             {
-                this.settings.Logger.MessageFailure(
-                    this.storageAccountName,
-                    this.settings.TaskHubName,
-                    string.Empty /* MessageId */,
-                    string.Empty /* InstanceId */,
-                    string.Empty /* ExecutionId */,
-                    this.storageQueue.Name,
-                    string.Empty /* EventType */,
-                    0 /* TaskEventId */,
-                    e.ToString());
+                this.LogQueueFailure(e);
                 throw;
             }
         }
@@ -475,16 +485,7 @@ namespace DurableTask.AzureStorage.Messaging
             }
             catch (Exception e)
             {
-                this.settings.Logger.MessageFailure(
-                    this.storageAccountName,
-                    this.settings.TaskHubName,
-                    string.Empty /* MessageId */,
-                    string.Empty /* InstanceId */,
-                    string.Empty /* ExecutionId */,
-                    this.storageQueue.Name,
-                    string.Empty /* EventType */,
-                    0 /* TaskEventId */,
-                    e.ToString());
+                this.LogQueueFailure(e);
                 throw;
             }
         }

@@ -440,13 +440,10 @@ namespace DurableTask.Core
             {
                 OpenTaskInfo info = this.openTasks[taskId];
 
-                // When using ErrorPropagationMode.SerializeExceptions the "cause" is deserialized from history.
-                // This isn't fully reliable because not all exception types can be serialized/deserialized.
-                // When using ErrorPropagationMode.UseFailureDetails we instead use FailureDetails to convey
-                // error information, which doesn't involve any serialization at all.
-                Exception cause = this.ErrorPropagationMode == ErrorPropagationMode.SerializeExceptions ?
-                    Utils.RetrieveCause(failedEvent.Details, this.ErrorDataConverter) :
-                    null;
+                Exception cause = Utils.RetrieveCause(
+                    failedEvent.Details,
+                    this.ErrorDataConverter,
+                    this.ErrorPropagationMode);
 
                 var taskFailedException = new TaskFailedException(
                     failedEvent.EventId,
@@ -492,13 +489,10 @@ namespace DurableTask.Core
             {
                 OpenTaskInfo info = this.openTasks[taskId];
 
-                // When using ErrorPropagationMode.SerializeExceptions the "cause" is deserialized from history.
-                // This isn't fully reliable because not all exception types can be serialized/deserialized.
-                // When using ErrorPropagationMode.UseFailureDetails we instead use FailureDetails to convey
-                // error information, which doesn't involve any serialization at all.
-                Exception cause = this.ErrorPropagationMode == ErrorPropagationMode.SerializeExceptions ?
-                    Utils.RetrieveCause(failedEvent.Details, this.ErrorDataConverter) :
-                    null;
+                Exception cause = Utils.RetrieveCause(
+                    failedEvent.Details,
+                    this.ErrorDataConverter,
+                    this.ErrorPropagationMode);
 
                 var failedException = new SubOrchestrationFailedException(failedEvent.EventId, taskId, info.Name,
                     info.Version,

@@ -15,10 +15,8 @@ namespace DurableTask.AzureStorage.Partitioning
 {
     using System;
     using System.Collections.Generic;
-    using System.Runtime.ExceptionServices;
     using System.Threading.Tasks;
     using DurableTask.AzureStorage.Storage;
-    using Microsoft.WindowsAzure.Storage;
 
     class LegacyPartitionManager : IPartitionManager
     {
@@ -67,20 +65,7 @@ namespace DurableTask.AzureStorage.Partitioning
 
         Task IPartitionManager.DeleteLeases()
         {
-            return this.leaseManager.DeleteAllAsync().ContinueWith(t =>
-            {
-                if (t.Exception?.InnerExceptions?.Count > 0)
-                {
-                    foreach (Exception e in t.Exception.InnerExceptions)
-                    {
-                        StorageException storageException = e as StorageException;
-                        if (storageException == null || storageException.RequestInformation.HttpStatusCode != 404)
-                        {
-                            ExceptionDispatchInfo.Capture(e).Throw();
-                        }
-                    }
-                }
-            });
+            return this.leaseManager.DeleteAllAsync().SuppressNotFoundExceptions();
         }
 
         Task<IEnumerable<BlobLease>> IPartitionManager.GetOwnershipBlobLeases()

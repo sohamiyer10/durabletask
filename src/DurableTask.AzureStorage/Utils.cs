@@ -16,9 +16,7 @@ namespace DurableTask.AzureStorage
     using System;
     using System.Collections.Generic;
     using System.Diagnostics;
-    using System.IO;
     using System.Linq;
-    using System.Text;
     using System.Threading;
     using System.Threading.Tasks;
     using DurableTask.Core;
@@ -33,8 +31,6 @@ namespace DurableTask.AzureStorage
 
         // DurableTask.Core has a public static variable that contains the app name
         public static readonly string AppName = DurableTask.Core.Common.Utils.AppName;
-
-        private static readonly JsonSerializer DefaultJsonSerializer = JsonSerializer.Create();
 
         public static async Task ParallelForEachAsync<TSource>(
             this IEnumerable<TSource> enumerable,
@@ -104,37 +100,12 @@ namespace DurableTask.AzureStorage
 
         public static int GetTaskEventId(HistoryEvent historyEvent)
         {
-            if (TryGetTaskScheduledId(historyEvent, out int taskScheduledId))
-            {
-                return taskScheduledId;
-            }
-
-            return historyEvent.EventId;
+            return DurableTask.Core.Common.Utils.GetTaskEventId(historyEvent);
         }
 
         public static bool TryGetTaskScheduledId(HistoryEvent historyEvent, out int taskScheduledId)
         {
-            switch (historyEvent.EventType)
-            {
-                case EventType.TaskCompleted:
-                    taskScheduledId = ((TaskCompletedEvent)historyEvent).TaskScheduledId;
-                    return true;
-                case EventType.TaskFailed:
-                    taskScheduledId = ((TaskFailedEvent)historyEvent).TaskScheduledId;
-                    return true;
-                case EventType.SubOrchestrationInstanceCompleted:
-                    taskScheduledId = ((SubOrchestrationInstanceCompletedEvent)historyEvent).TaskScheduledId;
-                    return true;
-                case EventType.SubOrchestrationInstanceFailed:
-                    taskScheduledId = ((SubOrchestrationInstanceFailedEvent)historyEvent).TaskScheduledId;
-                    return true;
-                case EventType.TimerFired:
-                    taskScheduledId = ((TimerFiredEvent)historyEvent).TimerId;
-                    return true;
-                default:
-                    taskScheduledId = -1;
-                    return false;
-            }
+            return DurableTask.Core.Common.Utils.TryGetTaskScheduledId(historyEvent, out taskScheduledId);
         }
 
         /// <summary>
@@ -162,7 +133,7 @@ namespace DurableTask.AzureStorage
         /// <returns>The JSON-string representation of the payload</returns>
         public static string SerializeToJson(object payload)
         {
-            return SerializeToJson(DefaultJsonSerializer, payload);
+            return DurableTask.Core.Common.Utils.SerializeToJson(payload);
         }
 
         /// <summary>
@@ -174,13 +145,7 @@ namespace DurableTask.AzureStorage
         /// <returns>The JSON-string representation of the payload</returns>
         public static string SerializeToJson(JsonSerializer serializer, object payload)
         {
-            StringBuilder stringBuilder = new StringBuilder();
-            using (var stringWriter = new StringWriter(stringBuilder))
-            {
-                serializer.Serialize(stringWriter, payload);
-            }
-            var jsonStr = stringBuilder.ToString();
-            return jsonStr;
+            return DurableTask.Core.Common.Utils.SerializeToJson(serializer, payload);
         }
 
         /// <summary>
@@ -193,13 +158,7 @@ namespace DurableTask.AzureStorage
         /// <returns></returns>
         public static T DeserializeFromJson<T>(JsonSerializer serializer, string jsonString)
         {
-            T obj;
-            using (var reader = new StringReader(jsonString))
-            using (var jsonReader = new JsonTextReader(reader))
-            {
-                obj = serializer.Deserialize<T>(jsonReader);
-            }
-            return obj;
+            return DurableTask.Core.Common.Utils.DeserializeFromJson<T>(serializer, jsonString);
         }
 
         /// <summary>
@@ -211,7 +170,7 @@ namespace DurableTask.AzureStorage
         /// <returns></returns>
         public static T DeserializeFromJson<T>(string jsonString)
         {
-            return DeserializeFromJson<T>(DefaultJsonSerializer, jsonString);
+            return DurableTask.Core.Common.Utils.DeserializeFromJson<T>(jsonString);
         }
 
         /// <summary>
@@ -223,7 +182,7 @@ namespace DurableTask.AzureStorage
         /// <returns></returns>
         public static object DeserializeFromJson(string jsonString, Type type)
         {
-            return DeserializeFromJson(DefaultJsonSerializer, jsonString, type);
+            return DurableTask.Core.Common.Utils.DeserializeFromJson(jsonString, type);
         }
 
         /// <summary>
@@ -236,13 +195,7 @@ namespace DurableTask.AzureStorage
         /// <returns></returns>
         public static object DeserializeFromJson(JsonSerializer serializer, string jsonString, Type type)
         {
-            object obj;
-            using (var reader = new StringReader(jsonString))
-            using (var jsonReader = new JsonTextReader(reader))
-            {
-                obj = serializer.Deserialize(jsonReader, type);
-            }
-            return obj;
+            return DurableTask.Core.Common.Utils.DeserializeFromJson(serializer, jsonString, type);
         }
     }
 }
