@@ -140,10 +140,9 @@ namespace DurableTask.Core
                         var context = new WorkItemDispatcherContext(this.name, this.id, dispatcherId);
                         this.LogHelper.DispatcherStarting(context);
 
-                        // We just want this to Run we intentionally don't wait
-                        #pragma warning disable 4014
-                        Task.Run(() => this.DispatchAsync(context));
-                        #pragma warning restore 4014
+                        // We intentionally don't wait for the dispatch loop to complete, but we do
+                        // observe its exceptions so that a crashing loop doesn't go unnoticed.
+                        _ = this.RunBackgroundAsync(context, nameof(this.DispatchAsync), () => this.DispatchAsync(context));
                     }
                 }
                 finally
@@ -328,10 +327,12 @@ namespace DurableTask.Core
                     else
                     {
                         Interlocked.Increment(ref this.concurrentWorkItemCount);
-                        // We just want this to Run we intentionally don't wait
-                        #pragma warning disable 4014 
-                        Task.Run(() => this.ProcessWorkItemAsync(context, workItem));
-                        #pragma warning restore 4014
+                        // We intentionally don't wait for the work item to be processed, but we do
+                        // observe its exceptions so that they don't get silently dropped by the runtime.
+                        _ = this.RunBackgroundAsync(
+                            context,
+                            nameof(this.ProcessWorkItemAsync),
+                            () => this.ProcessWorkItemAsync(context, workItem));
 
                         scheduledWorkItem = true;
                     }
@@ -353,6 +354,36 @@ namespace DurableTask.Core
         }
 
         static bool IsNull(T value) => Equals(value, default(T));
+
+        /// <summary>
+        /// Runs a fire-and-forget background operation on the thread pool, ensuring that any exception it
+        /// throws is logged instead of being silently discarded as an unobserved task exception.
+        /// </summary>
+        async Task RunBackgroundAsync(WorkItemDispatcherContext context, string operation, Func<Task> action)
+        {
+            try
+            {
+                await Task.Run(action);
+            }
+            catch (Exception exception)
+            {
+                this.LogHelper.ProcessWorkItemFailed(
+                    context,
+                    workItemId: string.Empty,
+                    $"Unhandled exception in {operation}",
+                    exception);
+                TraceHelper.TraceException(
+                    TraceEventType.Critical,
+                    "WorkItemDispatcher-UnhandledException",
+                    exception,
+                    this.GetFormattedLog(context.DispatcherId, $"Unhandled exception in {operation}: {exception.Message}"));
+
+                if (Utils.IsFatal(exception))
+                {
+                    throw;
+                }
+            }
+        }
 
         async Task ProcessWorkItemAsync(WorkItemDispatcherContext context, object workItemObj)
         {
