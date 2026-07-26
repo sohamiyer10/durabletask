@@ -217,15 +217,17 @@ namespace DurableTask.AzureStorage.Messaging
                             reader.Read(); // skip these, they may appear before the id
                             continue;
                         case "id":
-                            return Guid.Parse(reader.ReadAsString());
+                            return Guid.TryParse(reader.ReadAsString(), out Guid requestId) ? requestId : (Guid?)null;
                         default:
                             break;
                     }
                 }
             }
-            catch
+            catch (JsonException)
             {
+                // The payload isn't JSON or isn't shaped like an entity request, so there is no request ID.
             }
+
             return null;
         }
 

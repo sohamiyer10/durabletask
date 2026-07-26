@@ -52,7 +52,36 @@ namespace DurableTask.AzureStorage
             this.stats = stats;
             this.trackingStore = trackingStore;
 
-            this.fetchRuntimeStateQueue = new DispatchQueue(this.settings.MaxStorageOperationConcurrency);
+            this.fetchRuntimeStateQueue = new DispatchQueue(
+                this.settings.MaxStorageOperationConcurrency,
+                errorHandler: e => this.LogBackgroundFailure(nameof(this.fetchRuntimeStateQueue), e));
+        }
+
+        /// <summary>
+        /// Runs a fire-and-forget background operation, ensuring that failures are logged rather than
+        /// being silently discarded as unobserved task exceptions.
+        /// </summary>
+        void RunInBackground(Func<Task> action, string operation)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await action();
+                }
+                catch (Exception e)
+                {
+                    this.LogBackgroundFailure(operation, e);
+                }
+            });
+        }
+
+        void LogBackgroundFailure(string operation, Exception e)
+        {
+            this.settings.Logger.GeneralError(
+                this.storageAccountName,
+                this.settings.TaskHubName,
+                $"Unhandled exception in background operation {operation}: {e}");
         }
 
         internal IEnumerable<ControlQueue> Queues => this.ownedControlQueues.Values;
@@ -61,7 +90,9 @@ namespace DurableTask.AzureStorage
         {
             if (this.ownedControlQueues.TryAdd(partitionId, controlQueue))
             {
-                _ = Task.Run(() => this.DequeueLoop(partitionId, controlQueue, cancellationToken));
+                this.RunInBackground(
+                    () => this.DequeueLoop(partitionId, controlQueue, cancellationToken),
+                    nameof(this.DequeueLoop));
             }
             else
             {
@@ -314,7 +345,9 @@ namespace DurableTask.AzureStorage
                 filteredMessages = filteredMessages.Except(messagesToDefer);
 
                 // Defer messages on a background thread to avoid blocking the dequeue loop
-                _ = Task.Run(() => messagesToDefer.ParallelForEachAsync(msg => controlQueue.AbandonMessageAsync(msg, session: null)));
+                this.RunInBackground(
+                    () => messagesToDefer.ParallelForEachAsync(msg => controlQueue.AbandonMessageAsync(msg, session: null)),
+                    "AbandonDeferredExecutionStartedMessages");
             }
 
             if (messagesToDiscard?.Count > 0)
@@ -322,7 +355,7 @@ namespace DurableTask.AzureStorage
                 filteredMessages = filteredMessages.Except(messagesToDiscard);
 
                 // Discard messages on a background thread to avoid blocking the dequeue loop
-                _ = Task.Run(() => messagesToDiscard.ParallelForEachAsync(msg =>
+                this.RunInBackground(() => messagesToDiscard.ParallelForEachAsync(msg =>
                 {
                     this.settings.Logger.DuplicateMessageDetected(
                         this.storageAccountName,
@@ -337,7 +370,8 @@ namespace DurableTask.AzureStorage
                         msg.OriginalQueueMessage.PopReceipt);
 
                     return controlQueue.DeleteMessageAsync(msg, session: null);
-                }));
+                }),
+                "DiscardDuplicateExecutionStartedMessages");
             }
 
             return filteredMessages;
@@ -476,7 +510,9 @@ namespace DurableTask.AzureStorage
 
                         // Before the batch of messages can be processed, we need to download the latest execution state.
                         // This is done beforehand in the background as a performance optimization.
-                        Task.Run(() => this.ScheduleOrchestrationStatePrefetch(node, traceActivityId, cancellationToken));
+                        this.RunInBackground(
+                            () => this.ScheduleOrchestrationStatePrefetch(node, traceActivityId, cancellationToken),
+                            nameof(this.ScheduleOrchestrationStatePrefetch));
                     }
 
                     // New messages are added; duplicate messages are replaced
@@ -601,15 +637,18 @@ namespace DurableTask.AzureStorage
                         {
                             // To avoid a tight dequeue loop, delay for a bit before putting this node back into the queue.
                             // This is only necessary when the queue is empty. The main dequeue thread must not be blocked
-                            // by this delay, which is why we use Task.Delay(...).ContinueWith(...) instead of await.
-                            Task.Delay(millisecondsDelay: 200).ContinueWith(_ =>
-                            {
-                                lock (this.messageAndSessionLock)
+                            // by this delay, which is why the delay happens on a background task instead of being awaited here.
+                            this.RunInBackground(
+                                async () =>
                                 {
-                                    this.pendingOrchestrationMessageBatches.AddLast(node);
-                                    this.readyForProcessingQueue.Enqueue(node);
-                                }
-                            });
+                                    await Task.Delay(millisecondsDelay: 200);
+                                    lock (this.messageAndSessionLock)
+                                    {
+                                        this.pendingOrchestrationMessageBatches.AddLast(node);
+                                        this.readyForProcessingQueue.Enqueue(node);
+                                    }
+                                },
+                                "RequeueMessageBatchForNextGeneration");
                         }
                         else
                         {

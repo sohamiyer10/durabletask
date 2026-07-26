@@ -23,11 +23,15 @@ namespace DurableTask.AzureStorage
         readonly SemaphoreSlim messagesSemaphore = new SemaphoreSlim(0);
         readonly ConcurrentQueue<Func<Task>> tasks = new ConcurrentQueue<Func<Task>>();
         readonly int dispatcherCount;
+        readonly Action<Exception> errorHandler;
         int initialized;
 
-        public DispatchQueue(int dispatcherCount)
+        /// <param name="dispatcherCount">The number of concurrent dispatch loops.</param>
+        /// <param name="errorHandler">Callback invoked when a dispatched operation fails.</param>
+        public DispatchQueue(int dispatcherCount, Action<Exception> errorHandler)
         {
             this.dispatcherCount = dispatcherCount;
+            this.errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
         }
 
         public void EnqueueAndDispatch(Func<Task> task)
@@ -48,11 +52,28 @@ namespace DurableTask.AzureStorage
         {
             while (true)
             {
-                await this.messagesSemaphore.WaitAsync();
+                try
+                {
+                    await this.messagesSemaphore.WaitAsync();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // This queue was disposed, which means there is no more work to dispatch.
+                    return;
+                }
 
                 if (this.tasks.TryDequeue(out Func<Task> task))
                 {
-                    await task();
+                    try
+                    {
+                        await task();
+                    }
+                    catch (Exception e)
+                    {
+                        // A single failed operation must not terminate this loop. Otherwise, this queue
+                        // would silently lose dispatch capacity and eventually stop dispatching entirely.
+                        this.errorHandler(e);
+                    }
                 }
             }
         }

@@ -20,6 +20,7 @@ namespace DurableTask.AzureServiceFabric.Remote
     using System.Net.Http;
     using System.Net.Http.Formatting;
     using System.Net.Sockets;
+    using System.Runtime.ExceptionServices;
     using System.Threading;
     using System.Threading.Tasks;
     using System.Web;
@@ -394,7 +395,8 @@ namespace DurableTask.AzureServiceFabric.Remote
 
                 if (exception != null)
                 {
-                    throw exception;
+                    // Rethrow while preserving the original stack trace.
+                    ExceptionDispatchInfo.Capture(exception).Throw();
                 }
 
                 return response;
