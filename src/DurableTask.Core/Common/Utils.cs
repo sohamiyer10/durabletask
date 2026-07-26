@@ -114,6 +114,18 @@ namespace DurableTask.Core.Common
         }
 
         /// <summary>
+        /// Deserialize a JSON-string into an object of type T
+        /// This utility is resilient to end-user changes in the DefaultSettings of Newtonsoft.
+        /// </summary>
+        /// <typeparam name="T">The type to deserialize the JSON string into.</typeparam>
+        /// <param name="jsonString">The JSON-string to deserialize.</param>
+        /// <returns></returns>
+        public static T? DeserializeFromJson<T>(string jsonString)
+        {
+            return DeserializeFromJson<T>(DefaultSerializer, jsonString);
+        }
+
+        /// <summary>
         /// Deserialize a JSON-string into an object of type `type`
         /// This utility is resilient to end-user changes in the DefaultSettings of Newtonsoft.
         /// </summary>
@@ -496,6 +508,53 @@ namespace DurableTask.Core.Common
             }
 
             return details;
+        }
+
+        /// <summary>
+        /// Describes a user code failure according to the configured <see cref="ErrorPropagationMode"/>.
+        /// </summary>
+        /// <param name="exception">The exception thrown by user code.</param>
+        /// <param name="errorPropagationMode">The error propagation mode of the current execution.</param>
+        /// <param name="converter">The converter used to serialize the exception.</param>
+        /// <param name="details">The serialized exception, or <c>null</c> when structured failure details are used.</param>
+        /// <param name="failureDetails">The structured failure details, or <c>null</c> when the exception is serialized.</param>
+        internal static void DescribeFailure(
+            Exception exception,
+            ErrorPropagationMode errorPropagationMode,
+            DataConverter converter,
+            out string? details,
+            out FailureDetails? failureDetails)
+        {
+            if (errorPropagationMode == ErrorPropagationMode.SerializeExceptions)
+            {
+                details = SerializeCause(exception, converter);
+                failureDetails = null;
+            }
+            else
+            {
+                details = null;
+                failureDetails = new FailureDetails(exception);
+            }
+        }
+
+        /// <summary>
+        /// Retrieves the exception from a previously serialized exception, but only when the configured
+        /// <see cref="ErrorPropagationMode"/> is <see cref="ErrorPropagationMode.SerializeExceptions"/>.
+        /// </summary>
+        /// <remarks>
+        /// When using <see cref="ErrorPropagationMode.SerializeExceptions"/> the "cause" is deserialized from history.
+        /// This isn't fully reliable because not all exception types can be serialized/deserialized. When using
+        /// <see cref="ErrorPropagationMode.UseFailureDetails"/> we instead use <see cref="FailureDetails"/> to convey
+        /// error information, which doesn't involve any serialization at all.
+        /// </remarks>
+        internal static Exception? RetrieveCause(
+            string? details,
+            DataConverter converter,
+            ErrorPropagationMode errorPropagationMode)
+        {
+            return errorPropagationMode == ErrorPropagationMode.SerializeExceptions ?
+                RetrieveCause(details!, converter) :
+                null;
         }
 
         /// <summary>

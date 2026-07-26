@@ -113,16 +113,7 @@ namespace DurableTask.AzureStorage.Messaging
                             {
                                 // We have limited information about the details of the message
                                 // since we failed to deserialize it.
-                                this.settings.Logger.MessageFailure(
-                                    this.storageAccountName,
-                                    this.settings.TaskHubName,
-                                    queueMessage.Id /* MessageId */,
-                                    string.Empty /* InstanceId */,
-                                    string.Empty /* ExecutionId */,
-                                    this.storageQueue.Name,
-                                    string.Empty /* EventType */,
-                                    0 /* TaskEventId */,
-                                    e.ToString());
+                                this.LogQueueFailure(e, queueMessage.Id);
 
                                 // Abandon the message so we can try it again later.
                                 await this.AbandonMessageAsync(queueMessage);
@@ -168,16 +159,7 @@ namespace DurableTask.AzureStorage.Messaging
                     {
                         if (!linkedCts.IsCancellationRequested)
                         {
-                            this.settings.Logger.MessageFailure(
-                                this.storageAccountName,
-                                this.settings.TaskHubName,
-                                string.Empty /* MessageId */,
-                                string.Empty /* InstanceId */,
-                                string.Empty /* ExecutionId */,
-                                this.storageQueue.Name,
-                                string.Empty /* EventType */,
-                                0 /* TaskEventId */,
-                                e.ToString());
+                            this.LogQueueFailure(e);
 
                             await this.backoffHelper.WaitAsync(linkedCts.Token);
                         }

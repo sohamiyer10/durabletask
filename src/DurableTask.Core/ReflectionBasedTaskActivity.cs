@@ -132,16 +132,12 @@ namespace DurableTask.Core
 
             if (exception != null)
             {
-                string details = null;
-                FailureDetails failureDetails = null;
-                if (context.ErrorPropagationMode == ErrorPropagationMode.SerializeExceptions)
-                {
-                    details = Utils.SerializeCause(exception, DataConverter);
-                }
-                else
-                {
-                    failureDetails = new FailureDetails(exception);
-                }
+                Utils.DescribeFailure(
+                    exception,
+                    context.ErrorPropagationMode,
+                    DataConverter,
+                    out string details,
+                    out FailureDetails failureDetails);
 
                 throw new TaskFailureException(exception.Message, exception, details)
                     .WithFailureSource(MethodInfoString())

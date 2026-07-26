@@ -134,16 +134,12 @@ namespace DurableTask.Core
             }
             catch (Exception e) when (!Utils.IsFatal(e) && !Utils.IsExecutionAborting(e))
             {
-                string details = null;
-                FailureDetails failureDetails = null;
-                if (context.ErrorPropagationMode == ErrorPropagationMode.SerializeExceptions)
-                {
-                    details = Utils.SerializeCause(e, DataConverter);
-                }
-                else
-                {
-                    failureDetails = new FailureDetails(e);
-                }
+                Utils.DescribeFailure(
+                    e,
+                    context.ErrorPropagationMode,
+                    DataConverter,
+                    out string details,
+                    out FailureDetails failureDetails);
 
                 throw new TaskFailureException(e.Message, e, details)
                     .WithFailureDetails(failureDetails);

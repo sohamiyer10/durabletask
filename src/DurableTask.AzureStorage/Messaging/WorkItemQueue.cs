@@ -55,16 +55,7 @@ namespace DurableTask.AzureStorage.Messaging
                 {
                     if (!cancellationToken.IsCancellationRequested)
                     {
-                        this.settings.Logger.MessageFailure(
-                            this.storageAccountName,
-                            this.settings.TaskHubName,
-                            string.Empty /* MessageId */,
-                            string.Empty /* InstanceId */,
-                            string.Empty /* ExecutionId */,
-                            this.storageQueue.Name,
-                            string.Empty /* EventType */,
-                            0 /* TaskEventId */,
-                            e.ToString());
+                        this.LogQueueFailure(e);
 
                         await this.backoffHelper.WaitAsync(cancellationToken);
                     }
