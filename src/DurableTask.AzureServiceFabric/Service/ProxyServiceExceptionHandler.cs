@@ -31,7 +31,9 @@ namespace DurableTask.AzureServiceFabric.Service
                 context.Request.RequestUri.AbsolutePath,
                 context.Exception);
 
-            HttpResponseMessage response = context.Request.CreateResponse(HttpStatusCode.InternalServerError, context.Exception);
+            HttpResponseMessage response = context.Request.CreateResponse(
+                HttpStatusCode.InternalServerError,
+                $"The request failed. Activity id: {activityId}.");
             context.Result = new ResponseMessageResult(response);
         }
     }
